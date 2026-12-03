@@ -20,11 +20,13 @@ Same thing in a browser: type a name, press Enter, the MP3 downloads. Results al
 - `site/index.html` is the page.
 - `functions/api/search.js` and `functions/api/download/[id].js` run on Cloudflare and talk to ncs.io (browsers can't, because of CORS).
 
-Deploy to Cloudflare Pages (run from the repo folder so Wrangler picks up `functions/`):
+Deploy to Cloudflare Pages (https://beatlasso.pages.dev): in the repo folder, run
 
 ```bash
-git clone https://github.com/blockblock2/beatlasso ~/sites/beatlasso && cd ~/sites/beatlasso && wrangler pages deploy site --project-name beatlasso
+sh deploy.sh
 ```
+
+It pulls the newest code from GitHub, then deploys `site/` and `functions/` with Wrangler.
 
 ## What you need
 

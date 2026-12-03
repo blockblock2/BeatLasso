@@ -135,34 +135,50 @@ struct Msg: LocalizedError {
 
 // MARK: - Downloading (with a progress bar)
 
-final class Downloader: NSObject, URLSessionDownloadDelegate {
-    var onProgress: ((Double) -> Void)?
-    var onDone: ((Result<(URL, URLResponse), Error>) -> Void)?
-    lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
-
-    func get(_ url: URL) {
-        var req = URLRequest(url: url)
-        req.setValue(UA, forHTTPHeaderField: "User-Agent")
-        req.setValue("https://ncs.io/", forHTTPHeaderField: "Referer")
-        session.downloadTask(with: req).resume()
-    }
-
-    func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64,
-                    totalBytesWritten w: Int64, totalBytesExpectedToWrite t: Int64) {
-        if t > 0 { onProgress?(Double(w) / Double(t)) }
-    }
-
-    func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        // The temp file is deleted when this returns, so move it somewhere safe first.
-        let keep = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        do {
-            try FileManager.default.moveItem(at: location, to: keep)
-            onDone?(.success((keep, downloadTask.response ?? URLResponse())))
-        } catch { onDone?(.failure(error)) }
-    }
-
-    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error = error { onDone?(.failure(error)) }
+enum Fetch {
+    /// Downloads the whole MP3. ncs.io can answer "206 Partial Content" (only part of the file),
+    /// so this keeps asking for the rest with Range requests until it has every byte.
+    static func mp3(_ url: URL, progress: @escaping (Double) -> Void) async throws -> (Data, String?) {
+        var buf = Data()
+        var total: Int?
+        var suggested: String?
+        for _ in 0..<200 {
+            var req = URLRequest(url: url)
+            req.setValue(UA, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://ncs.io/", forHTTPHeaderField: "Referer")
+            req.setValue("bytes=\(buf.count)-", forHTTPHeaderField: "Range")
+            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+            guard let h = resp as? HTTPURLResponse else { throw Msg("ncs.io sent an odd answer.") }
+            let mime = h.mimeType ?? ""
+            if !(200...299).contains(h.statusCode) || mime.contains("html") || mime.contains("json") {
+                throw Msg("NCS didn't send an MP3 (error \(h.statusCode)). Use the 🧭 button to grab it on ncs.io.")
+            }
+            if suggested == nil { suggested = h.suggestedFilename }
+            if h.statusCode == 206, let cr = h.value(forHTTPHeaderField: "Content-Range"),
+               let slash = cr.lastIndex(of: "/"), let t = Int(cr[cr.index(after: slash)...]) {
+                total = t
+            } else {
+                buf.removeAll()           // a 200 is the whole file from the start
+                total = h.expectedContentLength > 0 ? Int(h.expectedContentLength) : nil
+            }
+            let before = buf.count
+            var chunk = [UInt8](); chunk.reserveCapacity(256 * 1024)
+            for try await b in bytes {
+                chunk.append(b)
+                if chunk.count == 256 * 1024 {
+                    buf.append(contentsOf: chunk); chunk.removeAll(keepingCapacity: true)
+                    if let t = total, t > 0 { progress(Double(buf.count) / Double(t)) }
+                }
+            }
+            buf.append(contentsOf: chunk)
+            if let t = total, t > 0 { progress(Double(buf.count) / Double(t)) }
+            if h.statusCode == 200 { break }
+            guard let t = total else { break }
+            if buf.count >= t { break }
+            if buf.count == before { throw Msg("NCS stopped sending the song partway. Try again.") }
+        }
+        if buf.isEmpty { throw Msg("NCS sent an empty file. Try again.") }
+        return (buf, suggested)
     }
 }
 
@@ -177,12 +193,6 @@ final class Model: ObservableObject {
     @Published var downloading: String?   // track id
     @Published var lastFile: URL?
     @Published var isError = false
-
-    let dl = Downloader()
-
-    init() {
-        dl.onProgress = { p in DispatchQueue.main.async { self.progress = p } }
-    }
 
     func submit() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -219,38 +229,34 @@ final class Model: ObservableObject {
         guard downloading == nil else { return }
         downloading = t.id; progress = 0; isError = false; lastFile = nil
         status = "Downloading \(t.label)…"
-        dl.onDone = { result in
-            DispatchQueue.main.async { self.finish(t, result) }
+        Task {
+            do {
+                let (data, suggested) = try await Fetch.mp3(t.downloadURL) { p in
+                    DispatchQueue.main.async { self.progress = p }
+                }
+                await MainActor.run { self.save(t, data, suggested) }
+            } catch {
+                await MainActor.run {
+                    self.downloading = nil; self.isError = true
+                    self.status = "Download failed: \(error.localizedDescription)"
+                }
+            }
         }
-        dl.get(t.downloadURL)
     }
 
-    private func finish(_ t: Track, _ result: Result<(URL, URLResponse), Error>) {
+    private func save(_ t: Track, _ data: Data, _ suggested: String?) {
         downloading = nil
-        switch result {
-        case .failure(let e):
-            isError = true; status = "Download failed: \(e.localizedDescription)"
-        case .success(let (tmp, resp)):
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
-            let mime = resp.mimeType ?? ""
-            if code != 200 || mime.contains("html") || mime.contains("json") {
-                try? FileManager.default.removeItem(at: tmp)
-                isError = true
-                status = "NCS didn't send an MP3 for \(t.title) (error \(code)). Use “Open on ncs.io” to grab it there."
-                return
-            }
-            var name = resp.suggestedFilename ?? ""
-            if name.isEmpty || !name.lowercased().hasSuffix(".mp3") { name = t.label + ".mp3" }
-            name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            let dest = unique(downloads().appendingPathComponent(name))
-            do {
-                try FileManager.default.moveItem(at: tmp, to: dest)
-                lastFile = dest
-                status = "Saved “\(dest.lastPathComponent)” to Downloads."
-                NSSound(named: "Glass")?.play()
-            } catch {
-                isError = true; status = "Couldn't save to Downloads: \(error.localizedDescription)"
-            }
+        var name = suggested ?? ""
+        if name.isEmpty || !name.lowercased().hasSuffix(".mp3") { name = t.label + ".mp3" }
+        name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let dest = unique(downloads().appendingPathComponent(name))
+        do {
+            try data.write(to: dest)
+            lastFile = dest
+            status = "Saved “\(dest.lastPathComponent)” to Downloads."
+            NSSound(named: "Glass")?.play()
+        } catch {
+            isError = true; status = "Couldn't save to Downloads: \(error.localizedDescription)"
         }
     }
 

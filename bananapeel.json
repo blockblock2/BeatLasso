@@ -1,0 +1,7 @@
+{
+  "name": "ncsdrop",
+  "title": "NCS Drop",
+  "version": "1.0.0",
+  "description": "Type an NCS (NoCopyrightSounds) song name, press Enter, and the MP3 downloads to your Downloads folder.",
+  "main": "run.sh"
+}

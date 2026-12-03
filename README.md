@@ -13,6 +13,19 @@ bananapeel run beatdrop
 
 You can also pass a name when starting it: `bananapeel run beatdrop Fade`.
 
+## The website
+
+Same thing in a browser: type a name, press Enter, the MP3 downloads. Results also get a ▶︎ preview button.
+
+- `site/index.html` is the page.
+- `functions/api/search.js` and `functions/api/download/[id].js` run on Cloudflare and talk to ncs.io (browsers can't, because of CORS).
+
+Deploy to Cloudflare Pages (run from the repo folder so Wrangler picks up `functions/`):
+
+```bash
+git clone https://github.com/blockblock2/beatdrop ~/sites/beatdrop && cd ~/sites/beatdrop && wrangler pages deploy site --project-name beatdrop
+```
+
 ## What you need
 
 - **Mac** with Swift (comes with Xcode Command Line Tools: `xcode-select --install`). The first run takes ~30 seconds to build.

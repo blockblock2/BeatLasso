@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beatdrop — download NCS songs by name</title>
+<meta name="description" content="Type an NCS (NoCopyrightSounds) song name, press Enter, and the MP3 downloads.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
+<style>
+  :root { --bg:#101014; --card:#1c1c24; --card2:#24242e; --accent:#22d3ee; --text:#f4f4f7; --dim:#9a9aa6; --bad:#ff7373; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(ellipse at top, #16232b 0%, var(--bg) 55%); color:var(--text);
+         font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:620px; margin:0 auto; padding:56px 20px 40px; }
+  h1 { margin:0 0 4px; font-size:34px; letter-spacing:-.5px; display:flex; align-items:center; gap:10px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--dim); margin:0 0 26px; }
+  form { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid rgba(34,211,238,.45);
+         border-radius:14px; padding:4px 6px 4px 16px; transition:border-color .15s, box-shadow .15s; }
+  form:focus-within { border-color:var(--accent); box-shadow:0 0 0 4px rgba(34,211,238,.15); }
+  form svg { flex:none; color:var(--dim); }
+  input { flex:1; min-width:0; background:none; border:0; outline:0; color:var(--text); font:inherit; font-size:17px; padding:12px 0; }
+  input::placeholder { color:#6c6c78; }
+  button.go { flex:none; background:var(--accent); color:#04171c; border:0; border-radius:10px; padding:10px 16px;
+              font:600 15px inherit; font-family:inherit; cursor:pointer; }
+  button.go:disabled { opacity:.5; cursor:default; }
+  #status { min-height:22px; margin:16px 2px 6px; color:var(--dim); }
+  #status.bad { color:var(--bad); }
+  #status.ok { color:var(--accent); }
+  .results { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:8px; }
+  .row { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:12px; padding:10px 12px; }
+  .row.best { outline:1px solid rgba(34,211,238,.6); }
+  .meta { flex:1; min-width:0; }
+  .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .artist { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .icon { flex:none; width:38px; height:38px; display:grid; place-items:center; border-radius:50%; border:0;
+          background:var(--card2); color:var(--text); cursor:pointer; text-decoration:none; }
+  .icon:hover { background:#30303c; }
+  .icon.dl { background:var(--accent); color:#04171c; }
+  .icon.dl:hover { filter:brightness(1.1); }
+  .icon svg { width:18px; height:18px; }
+  .row audio { display:none; }
+  footer { margin-top:36px; color:var(--dim); font-size:12.5px; }
+  footer a { color:var(--dim); }
+  .spin { width:16px; height:16px; border:2px solid rgba(255,255,255,.2); border-top-color:var(--accent); border-radius:50%;
+          display:inline-block; vertical-align:-3px; margin-right:8px; animation:s .7s linear infinite; }
+  @keyframes s { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>♪</span> Beatdrop</h1>
+  <p class="sub">Type an NCS song name, press Enter, and it downloads.</p>
+
+  <form id="f" autocomplete="off">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Song name, e.g. Fade or Alan Walker Spectre" autofocus aria-label="Song name">
+    <button class="go" id="go">Download</button>
+  </form>
+
+  <div id="status"></div>
+  <ul class="results" id="results"></ul>
+
+  <footer>
+    Free music from <a href="https://ncs.io" target="_blank" rel="noopener">NoCopyrightSounds</a>.
+    If you use a song in a video, put the credit from its ncs.io page in your description.
+  </footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+  dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>',
+  page: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+};
+
+function status(text, cls = "", spin = false) {
+  $("status").className = cls;
+  $("status").innerHTML = (spin ? '<span class="spin"></span>' : "") + esc(text);
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+function norm(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+const label = (t) => (t.artists ? `${t.artists} - ${t.title}` : t.title);
+
+// The result whose title/artists match the most words of what was typed.
+function best(tracks, q) {
+  const nq = norm(q), words = nq.split(" ").filter(Boolean);
+  let pick = null, top = 0;
+  for (const t of tracks) {
+    const title = norm(t.title), all = norm(t.title + " " + t.artists);
+    let s = words.filter((w) => all.includes(w)).length * 10;
+    if (title === nq) s += 100; else if (title.includes(nq)) s += 50;
+    if (s > top) { top = s; pick = t; }
+  }
+  return pick;
+}
+
+function download(t) {
+  const a = document.createElement("a");
+  a.href = `/api/download/${encodeURIComponent(t.id)}?name=${encodeURIComponent(label(t))}`;
+  a.download = label(t) + ".mp3";
+  document.body.appendChild(a); a.click(); a.remove();
+  status(`Downloading “${label(t)}”… check your Downloads folder.`, "ok");
+}
+
+let playing = null;
+function togglePlay(btn, t) {
+  const audio = btn.parentElement.querySelector("audio");
+  if (playing && playing !== audio) { playing.pause(); }
+  if (!audio.src) audio.src = `/api/download/${encodeURIComponent(t.id)}?play=1`;
+  if (audio.paused) { audio.play(); playing = audio; } else { audio.pause(); }
+}
+
+function render(tracks, pick) {
+  const ul = $("results");
+  ul.innerHTML = "";
+  for (const t of tracks) {
+    const li = document.createElement("li");
+    li.className = "row" + (t === pick ? " best" : "");
+    li.innerHTML = `
+      <button class="icon play" title="Preview">${ICON.play}</button>
+      <div class="meta"><div class="title">${esc(t.title)}</div><div class="artist">${esc(t.artists)}</div></div>
+      <a class="icon" href="https://ncs.io/${esc(t.id.toLowerCase())}" target="_blank" rel="noopener" title="Open on ncs.io">${ICON.page}</a>
+      <button class="icon dl" title="Download MP3">${ICON.dl}</button>
+      <audio preload="none"></audio>`;
+    const audio = li.querySelector("audio"), pb = li.querySelector(".play");
+    audio.onplay = () => { document.querySelectorAll(".row .play").forEach((b) => (b.innerHTML = ICON.play)); pb.innerHTML = ICON.pause; };
+    audio.onpause = audio.onended = () => (pb.innerHTML = ICON.play);
+    pb.onclick = () => togglePlay(pb, t);
+    li.querySelector(".dl").onclick = () => download(t);
+    ul.appendChild(li);
+  }
+}
+
+$("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  $("go").disabled = true;
+  $("results").innerHTML = "";
+  status(`Searching NCS for “${q}”…`, "", true);
+  history.replaceState(null, "", "?q=" + encodeURIComponent(q));
+  try {
+    const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "Search failed");
+    const tracks = data.tracks || [];
+    if (!tracks.length) { status(`No NCS songs found for “${q}”. Check the spelling, or try the artist's name.`, "bad"); return; }
+    const pick = best(tracks, q);
+    render(tracks, pick);
+    if (pick) download(pick);
+    else status("No exact match. Pick one below.");
+  } catch (err) {
+    status("Couldn't search NCS: " + err.message, "bad");
+  } finally {
+    $("go").disabled = false;
+  }
+};
+
+// Links like beatdrop.pages.dev/?q=fade fill in the search box (no auto-download).
+const startQ = new URLSearchParams(location.search).get("q");
+if (startQ) $("q").value = startQ;
+</script>
+</body>
+</html>

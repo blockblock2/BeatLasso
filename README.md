@@ -7,9 +7,19 @@ bananapeel install blockblock2/beatlasso
 bananapeel run beatlasso
 ```
 
+After installing, you can also open it like any Mac app: search **BeatLasso** with ⌘ Space (it's in `~/Applications`).
+
 1. Type a song name (or artist + song) in the search bar.
-2. Press **Enter**. The best match downloads straight to your **Downloads** folder as an MP3.
-3. Got the wrong one? The other results are listed below — click ⬇︎ next to any of them.
+2. Press **Enter**. If a song has exactly that name, it downloads straight to your **Downloads** folder as `Artist - Song.mp3`.
+3. No exact match? Close matches are listed below — click ⬇︎ next to one.
+
+**Or as a normal Mac disk image:**
+
+```bash
+bananapeel dmg blockblock2/beatlasso
+```
+
+That builds `BeatLasso-1.3.0.dmg` in your Downloads folder on your own Mac and opens it. Drag BeatLasso into Applications.
 
 You can also pass a name when starting it: `bananapeel run beatlasso Fade`.
 

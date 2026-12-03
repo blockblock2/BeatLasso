@@ -18,7 +18,7 @@ You can also pass a name when starting it: `bananapeel run beatlasso Fade`.
 Same thing in a browser: type a name, press Enter, the MP3 downloads. Results also get a ▶︎ preview button.
 
 - `site/index.html` is the page.
-- `functions/api/search.js` and `functions/api/download/[id].js` run on Cloudflare and talk to ncs.io (browsers can't, because of CORS).
+- `functions/api/search.js` runs on Cloudflare and reads ncs.io search results (browsers can't, because of CORS). Downloads and previews come straight from ncs.io in your browser.
 
 Deploy to Cloudflare Pages (https://beatlasso.pages.dev), from the repo folder so Wrangler picks up `functions/`:
 

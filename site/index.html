@@ -97,44 +97,21 @@ function best(tracks, q) {
   return pick;
 }
 
-let busyDl = false;
-async function download(t) {
-  if (busyDl) return;
-  busyDl = true;
-  const name = label(t);
-  status(`Downloading “${name}”…`, "", true);
-  try {
-    const r = await fetch(`/api/download/${encodeURIComponent(t.id)}?name=${encodeURIComponent(name)}`);
-    if (!r.ok) throw new Error((await r.text()) || `error ${r.status}`);
-    const total = Number(r.headers.get("Content-Length")) || 0;
-    const reader = r.body.getReader();
-    const chunks = [];
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value); got += value.byteLength;
-      if (total) status(`Downloading “${name}”… ${Math.round((got / total) * 100)}%`, "", true);
-    }
-    if (total && got < total) throw new Error("The download was cut off. Try again.");
-    const url = URL.createObjectURL(new Blob(chunks, { type: "audio/mpeg" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = name + ".mp3";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    status(`Saved “${name}.mp3” to your Downloads folder.`, "ok");
-  } catch (err) {
-    status("Download failed: " + err.message, "bad");
-  } finally {
-    busyDl = false;
-  }
+// Downloads come straight from ncs.io's own Download link, in your browser.
+// (ncs.io blocks downloads made by Cloudflare's servers, so the site can't fetch them for you.)
+function download(t) {
+  const a = document.createElement("a");
+  a.href = `https://ncs.io/api/download/${encodeURIComponent(t.id)}`;
+  a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  status(`Downloading “${label(t)}” from ncs.io. Check your Downloads folder.`, "ok");
 }
 
 let playing = null;
 function togglePlay(btn, t) {
   const audio = btn.parentElement.querySelector("audio");
   if (playing && playing !== audio) { playing.pause(); }
-  if (!audio.src) audio.src = `/api/download/${encodeURIComponent(t.id)}?play=1`;
+  if (!audio.src) audio.src = `https://ncs.io/api/download/${encodeURIComponent(t.id)}`;
   if (audio.paused) { audio.play(); playing = audio; } else { audio.pause(); }
 }
 

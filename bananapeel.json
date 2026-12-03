@@ -1,7 +1,7 @@
 {
   "name": "beatdrop",
   "title": "Beatdrop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Type an NCS (NoCopyrightSounds) song name, press Enter, and the MP3 downloads to your Downloads folder.",
   "main": "run.sh"
 }

@@ -99,12 +99,43 @@ function best(tracks, q) {
 
 // Downloads come straight from ncs.io's own Download link, in your browser.
 // (ncs.io blocks downloads made by Cloudflare's servers, so the site can't fetch them for you.)
-function download(t) {
-  const a = document.createElement("a");
-  a.href = `https://ncs.io/api/download/${encodeURIComponent(t.id)}`;
-  a.rel = "noopener";
-  document.body.appendChild(a); a.click(); a.remove();
-  status(`Downloading “${label(t)}” from ncs.io. Check your Downloads folder.`, "ok");
+// First try reading the file in the page, so it can be saved as "Artist - Song.mp3". That only
+// works if ncs.io allows other sites to read it; if not, fall back to a plain download
+// (the file then keeps ncs.io's own name).
+let busyDl = false;
+async function download(t) {
+  if (busyDl) return;
+  busyDl = true;
+  const name = label(t);
+  const src = `https://ncs.io/api/download/${encodeURIComponent(t.id)}`;
+  status(`Downloading “${name}”…`, "", true);
+  try {
+    const r = await fetch(src, { mode: "cors" });
+    if (!r.ok) throw new Error("status " + r.status);
+    const total = Number(r.headers.get("Content-Length")) || 0;
+    const reader = r.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.byteLength;
+      if (total) status(`Downloading “${name}”… ${Math.round((got / total) * 100)}%`, "", true);
+    }
+    const url = URL.createObjectURL(new Blob(chunks, { type: "audio/mpeg" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name + ".mp3";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status(`Saved “${name}.mp3” to your Downloads folder.`, "ok");
+  } catch {
+    const a = document.createElement("a");
+    a.href = src; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    status(`Downloading “${name}” from ncs.io. Check your Downloads folder (ncs.io picks the file name).`, "ok");
+  } finally {
+    busyDl = false;
+  }
 }
 
 let playing = null;

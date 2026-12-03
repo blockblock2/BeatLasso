@@ -291,7 +291,9 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "music.note").font(.system(size: 22, weight: .bold)).foregroundColor(.accent)
+                if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon).resizable().frame(width: 34, height: 34)
+                }
                 Text("BeatLasso").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
             }.padding(.top, 18)
 
@@ -375,6 +377,9 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+// Dock icon (icon.png sits next to this file)
+let iconPath = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("icon.png").path
+if let icon = NSImage(contentsOfFile: iconPath) { app.applicationIconImage = icon }
 
 // Menu so ⌘Q, ⌘W and copy/paste in the search box work
 let mainMenu = NSMenu()

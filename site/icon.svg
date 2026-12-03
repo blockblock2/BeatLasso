@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2f3a"/>
+      <stop offset="1" stop-color="#0d0d12"/>
+    </linearGradient>
+    <linearGradient id="rope" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7df3ff"/>
+      <stop offset="1" stop-color="#14b8d4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- macOS-style rounded square with a margin -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+
+  <!-- music note (beamed pair) -->
+  <g fill="#ffffff">
+    <path d="M474 360 L674 332 L674 392 L474 420 Z"/>
+    <rect x="474" y="360" width="30" height="214"/>
+    <rect x="644" y="332" width="30" height="214"/>
+    <ellipse cx="444" cy="588" rx="58" ry="44" transform="rotate(-22 444 588)"/>
+    <ellipse cx="614" cy="560" rx="58" ry="44" transform="rotate(-22 614 560)"/>
+  </g>
+
+  <!-- lasso loop around the note, with the knot and trailing rope -->
+  <g fill="none" stroke="url(#rope)" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="532" cy="470" rx="275" ry="232" stroke-width="30" transform="rotate(-12 532 470)"/>
+    <path d="M292 650 C 262 710, 244 752, 274 800 C 300 840, 356 845, 398 828" stroke-width="30"/>
+  </g>
+  <!-- knot -->
+  <circle cx="296" cy="640" r="30" fill="#7df3ff"/>
+  <circle cx="296" cy="640" r="14" fill="#14b8d4"/>
+</svg>

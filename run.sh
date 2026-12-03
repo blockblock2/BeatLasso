@@ -7,4 +7,6 @@ if [ ! -x BeatLasso ] || [ beatlasso.swift -nt BeatLasso ]; then
   echo "Building BeatLasso… (only on the first run or after an update, ~30 seconds)"
   swiftc -O beatlasso.swift -o BeatLasso || { echo "Build failed. Copy the error above and send it over."; exit 1; }
 fi
-exec ./BeatLasso "$@"
+# Start BeatLasso on its own, so closing this Terminal window doesn't close it.
+nohup ./BeatLasso "$@" >/dev/null 2>&1 &
+echo "BeatLasso is open. You can close this window."

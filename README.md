@@ -19,7 +19,7 @@ After installing, you can also open it like any Mac app: search **BeatLasso** wi
 bananapeel dmg blockblock2/beatlasso
 ```
 
-That builds `BeatLasso-1.3.0.dmg` in your Downloads folder on your own Mac and opens it. Drag BeatLasso into Applications.
+That builds `BeatLasso-1.3.1.dmg` in your Downloads folder on your own Mac and opens it. Drag BeatLasso into Applications.
 
 You can also pass a name when starting it: `bananapeel run beatlasso Fade`.
 

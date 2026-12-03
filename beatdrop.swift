@@ -87,6 +87,21 @@ enum NCS {
         return best
     }
 
+    /// Drops songs that share no word with the search (ncs.io adds a featured song to
+    /// every search page), and puts the best match first.
+    static func relevant(_ tracks: [Track], for q: String) -> [Track] {
+        let words = norm(q).split(separator: " ").map(String.init)
+        let hits = tracks.filter { t in
+            let all = norm(t.title + " " + t.artists)
+            return words.contains { all.contains($0) }
+        }
+        var list = hits.isEmpty ? tracks : hits
+        if let b = best(list, for: q), let i = list.firstIndex(where: { $0.id == b.id }) {
+            list.insert(list.remove(at: i), at: 0)
+        }
+        return list
+    }
+
     static func norm(_ s: String) -> String {
         let folded = s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         let kept = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
@@ -170,7 +185,7 @@ final class Model: ObservableObject {
             do {
                 let found = try await NCS.search(q)
                 await MainActor.run {
-                    self.results = found
+                    self.results = NCS.relevant(found, for: q)
                     if found.isEmpty {
                         self.busy = false; self.isError = true
                         self.status = "No NCS songs found for “\(q)”. Check the spelling, or try the artist's name."

@@ -146,9 +146,14 @@ $("f").onsubmit = async (e) => {
     const r = await fetch("/api/search?q=" + encodeURIComponent(q));
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || "Search failed");
-    const tracks = data.tracks || [];
+    let tracks = data.tracks || [];
+    // ncs.io adds a featured song to every search page: drop songs sharing no word with the search.
+    const words = norm(q).split(" ").filter(Boolean);
+    const hits = tracks.filter((t) => words.some((w) => norm(t.title + " " + t.artists).includes(w)));
+    if (hits.length) tracks = hits;
     if (!tracks.length) { status(`No NCS songs found for “${q}”. Check the spelling, or try the artist's name.`, "bad"); return; }
     const pick = best(tracks, q);
+    if (pick) tracks = [pick, ...tracks.filter((t) => t !== pick)];
     render(tracks, pick);
     if (pick) download(pick);
     else status("No exact match. Pick one below.");

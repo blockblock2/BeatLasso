@@ -1,4 +1,4 @@
-// NCS Drop — type an NCS song name, press Enter, and the MP3 lands in your Downloads folder.
+// Beatdrop — type an NCS song name, press Enter, and the MP3 lands in your Downloads folder.
 //
 // Searches ncs.io (NoCopyrightSounds) and uses the same free download link as the
 // site's own Download button. One Swift file using only what's built into macOS,
@@ -262,7 +262,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "music.note").font(.system(size: 22, weight: .bold)).foregroundColor(.accent)
-                Text("NCS Drop").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                Text("Beatdrop").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
             }.padding(.top, 18)
 
             HStack(spacing: 8) {
@@ -352,7 +352,7 @@ let appItem = NSMenuItem()
 mainMenu.addItem(appItem)
 let appMenu = NSMenu()
 appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-appMenu.addItem(withTitle: "Quit NCS Drop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appMenu.addItem(withTitle: "Quit Beatdrop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 appItem.submenu = appMenu
 let editItem = NSMenuItem()
 mainMenu.addItem(editItem)
@@ -368,7 +368,7 @@ app.mainMenu = mainMenu
 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
                       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                       backing: .buffered, defer: false)
-window.title = "NCS Drop"
+window.title = "Beatdrop"
 window.titlebarAppearsTransparent = true
 window.backgroundColor = NSColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x14 / 255, alpha: 1)
 window.appearance = NSAppearance(named: .darkAqua)

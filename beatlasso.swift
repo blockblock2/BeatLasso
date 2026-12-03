@@ -246,9 +246,9 @@ final class Model: ObservableObject {
 
     private func save(_ t: Track, _ data: Data, _ suggested: String?) {
         downloading = nil
-        var name = suggested ?? ""
-        if name.isEmpty || !name.lowercased().hasSuffix(".mp3") { name = t.label + ".mp3" }
-        name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        // ncs.io's own file names are random letters, so always use "Artist - Song.mp3".
+        _ = suggested
+        let name = (t.label + ".mp3").replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let dest = unique(downloads().appendingPathComponent(name))
         do {
             try data.write(to: dest)

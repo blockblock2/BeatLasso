@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beatdrop — download NCS songs by name</title>
+<title>BeatLasso — download NCS songs by name</title>
 <meta name="description" content="Type an NCS (NoCopyrightSounds) song name, press Enter, and the MP3 downloads.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
 <style>
@@ -49,7 +49,7 @@
 </head>
 <body>
 <main>
-  <h1><span>♪</span> Beatdrop</h1>
+  <h1><span>♪</span> BeatLasso</h1>
   <p class="sub">Type an NCS song name, press Enter, and it downloads.</p>
 
   <form id="f" autocomplete="off">
@@ -152,11 +152,14 @@ $("f").onsubmit = async (e) => {
     const hits = tracks.filter((t) => words.some((w) => norm(t.title + " " + t.artists).includes(w)));
     if (hits.length) tracks = hits;
     if (!tracks.length) { status(`No NCS songs found for “${q}”. Check the spelling, or try the artist's name.`, "bad"); return; }
-    const pick = best(tracks, q);
-    if (pick) tracks = [pick, ...tracks.filter((t) => t !== pick)];
+    // Only a song with exactly the typed name downloads automatically.
+    const nq = norm(q);
+    const pick = tracks.find((t) => [t.title, t.artists + " " + t.title, t.title + " " + t.artists].some((x) => norm(x) === nq));
+    const top = pick || best(tracks, q);
+    if (top) tracks = [top, ...tracks.filter((t) => t !== top)];
     render(tracks, pick);
     if (pick) download(pick);
-    else status("No exact match. Pick one below.");
+    else status(`No NCS song is called exactly “${q}”. Close matches are below. Click ⬇ to download one.`);
   } catch (err) {
     status("Couldn't search NCS: " + err.message, "bad");
   } finally {
@@ -164,7 +167,7 @@ $("f").onsubmit = async (e) => {
   }
 };
 
-// Links like beatdrop.pages.dev/?q=fade fill in the search box (no auto-download).
+// Links like beatlasso.pages.dev/?q=fade fill in the search box (no auto-download).
 const startQ = new URLSearchParams(location.search).get("q");
 if (startQ) $("q").value = startQ;
 </script>

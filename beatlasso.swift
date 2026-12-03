@@ -1,4 +1,4 @@
-// Beatdrop — type an NCS song name, press Enter, and the MP3 lands in your Downloads folder.
+// BeatLasso — type an NCS song name, press Enter, and the MP3 lands in your Downloads folder.
 //
 // Searches ncs.io (NoCopyrightSounds) and uses the same free download link as the
 // site's own Download button. One Swift file using only what's built into macOS,
@@ -85,6 +85,14 @@ enum NCS {
             if s > bestScore { bestScore = s; best = t }
         }
         return best
+    }
+
+    /// The song whose name is exactly what was typed (also accepts "Artist Song" or "Artist - Song").
+    static func exact(_ tracks: [Track], for q: String) -> Track? {
+        let nq = norm(q)
+        return tracks.first { t in
+            norm(t.title) == nq || norm(t.artists + " " + t.title) == nq || norm(t.title + " " + t.artists) == nq
+        }
     }
 
     /// Drops songs that share no word with the search (ncs.io adds a featured song to
@@ -189,12 +197,13 @@ final class Model: ObservableObject {
                     if found.isEmpty {
                         self.busy = false; self.isError = true
                         self.status = "No NCS songs found for “\(q)”. Check the spelling, or try the artist's name."
-                    } else if let pick = NCS.best(found, for: q) {
+                    } else if let pick = NCS.exact(found, for: q) {
                         self.busy = false
+                        self.results = [pick] + self.results.filter { $0.id != pick.id }
                         self.download(pick)
                     } else {
                         self.busy = false
-                        self.status = "No exact match. Pick one below."
+                        self.status = "No NCS song is called exactly “\(q)”. Close matches are below. Click ⬇︎ to download one."
                     }
                 }
             } catch {
@@ -277,7 +286,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "music.note").font(.system(size: 22, weight: .bold)).foregroundColor(.accent)
-                Text("Beatdrop").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                Text("BeatLasso").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
             }.padding(.top, 18)
 
             HStack(spacing: 8) {
@@ -367,7 +376,7 @@ let appItem = NSMenuItem()
 mainMenu.addItem(appItem)
 let appMenu = NSMenu()
 appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-appMenu.addItem(withTitle: "Quit Beatdrop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appMenu.addItem(withTitle: "Quit BeatLasso", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 appItem.submenu = appMenu
 let editItem = NSMenuItem()
 mainMenu.addItem(editItem)
@@ -383,7 +392,7 @@ app.mainMenu = mainMenu
 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
                       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                       backing: .buffered, defer: false)
-window.title = "Beatdrop"
+window.title = "BeatLasso"
 window.titlebarAppearsTransparent = true
 window.backgroundColor = NSColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x14 / 255, alpha: 1)
 window.appearance = NSAppearance(named: .darkAqua)

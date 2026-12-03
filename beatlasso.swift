@@ -7,6 +7,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import AVFoundation
 
 let UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
@@ -182,6 +183,110 @@ enum Fetch {
     }
 }
 
+// MARK: - Scratch size
+
+/// Scratch won't save any sound over 10 MB, and NCS MP3s are often bigger. Macs can't make
+/// MP3s, so this makes the compressed WAV that Scratch 2 used (IMA ADPCM, 22 kHz mono),
+/// which Scratch 3 still opens: about 0.7 MB per minute.
+enum ScratchWav {
+    static let steps: [Int] = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+        50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337,
+        371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
+        2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630,
+        9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
+    static let indexMove: [Int] = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8]
+    static let rate = 22050
+    static let block = 512
+    static let perBlock = (512 - 4) * 2 + 1  // 1017 samples per block
+
+    static func make(fromMP3 mp3: Data) throws -> Data {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp3")
+        try mp3.write(to: tmp)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        return encode(try decode(tmp))
+    }
+
+    /// MP3 → 22,050 Hz mono 16-bit samples, using macOS's own audio decoder.
+    static func decode(_ url: URL) throws -> [Int16] {
+        let file = try AVAudioFile(forReading: url)
+        let inFmt = file.processingFormat
+        guard let outFmt = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(rate), channels: 1, interleaved: true),
+              let conv = AVAudioConverter(from: inFmt, to: outFmt),
+              let inBuf = AVAudioPCMBuffer(pcmFormat: inFmt, frameCapacity: 32768) else {
+            throw Msg("Couldn't read that MP3.")
+        }
+        conv.downmix = true
+        var pcm = [Int16]()
+        pcm.reserveCapacity(Int(Double(file.length) * Double(rate) / inFmt.sampleRate) + 4096)
+        var finished = false
+        while true {
+            guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFmt, frameCapacity: 16384) else { break }
+            var err: NSError?
+            let status = conv.convert(to: outBuf, error: &err) { _, outStatus in
+                if finished { outStatus.pointee = .endOfStream; return nil }
+                do { try file.read(into: inBuf, frameCount: 32768) } catch { inBuf.frameLength = 0 }
+                if inBuf.frameLength == 0 { finished = true; outStatus.pointee = .endOfStream; return nil }
+                outStatus.pointee = .haveData
+                return inBuf
+            }
+            if let err = err { throw err }
+            if outBuf.frameLength > 0, let ch = outBuf.int16ChannelData {
+                pcm.append(contentsOf: UnsafeBufferPointer(start: ch[0], count: Int(outBuf.frameLength)))
+            }
+            if status == .endOfStream || status == .error || (status == .inputRanDry && finished) { break }
+        }
+        if pcm.isEmpty { throw Msg("Couldn't read that MP3.") }
+        return pcm
+    }
+
+    /// 16-bit samples → IMA ADPCM WAV, in 512-byte blocks like Scratch 2 made.
+    static func encode(_ pcm: [Int16]) -> Data {
+        var out = Data()
+        out.reserveCapacity((pcm.count / perBlock + 1) * block)
+        var index = 0
+        var start = 0
+        while start < pcm.count {
+            func sample(_ i: Int) -> Int { i < pcm.count ? Int(pcm[i]) : 0 }
+            var pred = sample(start)
+            out.append(contentsOf: le16(pred))
+            out.append(UInt8(index)); out.append(0)
+            var low: UInt8? = nil
+            for i in (start + 1)..<(start + perBlock) {
+                var step = steps[index]
+                var diff = sample(i) - pred
+                var code = 0
+                if diff < 0 { code = 8; diff = -diff }
+                var vp = step >> 3
+                if diff >= step { code |= 4; diff -= step; vp += step }
+                step >>= 1
+                if diff >= step { code |= 2; diff -= step; vp += step }
+                step >>= 1
+                if diff >= step { code |= 1; vp += step }
+                pred = code & 8 != 0 ? pred - vp : pred + vp
+                pred = max(-32768, min(32767, pred))
+                index = max(0, min(88, index + indexMove[code]))
+                if let l = low { out.append(l | UInt8(code << 4)); low = nil } else { low = UInt8(code) }
+            }
+            start += perBlock
+        }
+        var fmt = Data()
+        fmt.append(contentsOf: le16(0x11)); fmt.append(contentsOf: le16(1))            // IMA ADPCM, mono
+        fmt.append(contentsOf: le32(rate)); fmt.append(contentsOf: le32(rate * block / perBlock))
+        fmt.append(contentsOf: le16(block)); fmt.append(contentsOf: le16(4))
+        fmt.append(contentsOf: le16(2)); fmt.append(contentsOf: le16(perBlock))
+        var body = Data("WAVE".utf8)
+        body.append(Data("fmt ".utf8)); body.append(contentsOf: le32(fmt.count)); body.append(fmt)
+        body.append(Data("fact".utf8)); body.append(contentsOf: le32(4)); body.append(contentsOf: le32(pcm.count))
+        body.append(Data("data".utf8)); body.append(contentsOf: le32(out.count)); body.append(out)
+        var wav = Data("RIFF".utf8)
+        wav.append(contentsOf: le32(body.count)); wav.append(body)
+        return wav
+    }
+
+    static func le16(_ v: Int) -> [UInt8] { let u = UInt16(truncatingIfNeeded: v); return [UInt8(u & 0xFF), UInt8(u >> 8)] }
+    static func le32(_ v: Int) -> [UInt8] { let u = UInt32(truncatingIfNeeded: v); return (0..<4).map { UInt8((u >> (8 * $0)) & 0xFF) } }
+}
+
 // MARK: - State shown in the window
 
 final class Model: ObservableObject {
@@ -193,6 +298,9 @@ final class Model: ObservableObject {
     @Published var downloading: String?   // track id
     @Published var lastFile: URL?
     @Published var isError = false
+    @Published var scratchSize = UserDefaults.standard.bool(forKey: "scratchSize") {
+        didSet { UserDefaults.standard.set(scratchSize, forKey: "scratchSize") }
+    }
 
     func submit() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -231,10 +339,19 @@ final class Model: ObservableObject {
         status = "Downloading \(t.label)…"
         Task {
             do {
-                let (data, suggested) = try await Fetch.mp3(t.downloadURL) { p in
+                let (mp3, suggested) = try await Fetch.mp3(t.downloadURL) { p in
                     DispatchQueue.main.async { self.progress = p }
                 }
-                await MainActor.run { self.save(t, data, suggested) }
+                var data = mp3, ext = "mp3"
+                if self.scratchSize {
+                    await MainActor.run { self.status = "Making “\(t.label)” Scratch-size…" }
+                    data = try ScratchWav.make(fromMP3: mp3)
+                    ext = "wav"
+                    if data.count > 10_000_000 {
+                        throw Msg("This song is too long for Scratch even at Scratch size (\(data.count / 1_000_000) MB; the limit is 10 MB).")
+                    }
+                }
+                await MainActor.run { self.save(t, data, suggested, ext) }
             } catch {
                 await MainActor.run {
                     self.downloading = nil; self.isError = true
@@ -244,11 +361,11 @@ final class Model: ObservableObject {
         }
     }
 
-    private func save(_ t: Track, _ data: Data, _ suggested: String?) {
+    private func save(_ t: Track, _ data: Data, _ suggested: String?, _ ext: String) {
         downloading = nil
         // ncs.io's own file names are random letters, so always use "Artist - Song.mp3".
         _ = suggested
-        let name = (t.label + ".mp3").replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let name = (t.label + (ext == "wav" ? " (Scratch).wav" : ".mp3")).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let dest = unique(downloads().appendingPathComponent(name))
         do {
             try data.write(to: dest)
@@ -307,6 +424,12 @@ struct ContentView: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.card))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accent.opacity(0.5), lineWidth: 1))
+
+            Toggle(isOn: $m.scratchSize) {
+                Text("Scratch size: save a smaller WAV that fits Scratch's 10 MB limit")
+                    .font(.system(size: 12)).foregroundColor(.dim)
+            }
+            .toggleStyle(.checkbox)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(m.status).font(.system(size: 13)).foregroundColor(m.isError ? .bad : .dim)
